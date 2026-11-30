@@ -26,30 +26,39 @@ export default class MainMenu extends Phaser.Scene {
 
 		var bgLevel = this.add.sprite(0, 0, "bg").setScale(.6).setOrigin(.5);
 		this.levelSelect.add(bgLevel);
-		var xLimit = 5;
-		var yCount = 0;
-		var xCount = 1;
-		for (var i = 1; i <= Constants.MaxLevel; i++) {
-			if (i != 1 && (i - 1) % xLimit == 0) {
-				yCount++;
-				xCount = 1;
-			}
-			var btn = this.add.sprite(-150 + (75 * (xCount - 1)), -200 + (yCount * 75), "frame").setInteractive().setOrigin(.5).setScale(.3);
-			var txt = this.add.text(btn.x, btn.y, "" + i).setOrigin(.5).setFontSize(22);
-
-			if (Constants.SaveLevel >= i) {
-				const level = i;
-				btn.on("pointerdown", () => {
-					this.StartGame(level);
-				});
-			}
-			else {
-				btn.setTexture("frame_unable");
-			}
-
+		// one page of 5x4 buttons, relabeled when the page changes
+		const xLimit = 5;
+		const perPage = 20;
+		const lastPage = Math.ceil(Constants.MaxLevel / perPage) - 1;
+		let page = Math.min(Math.floor((Constants.SaveLevel - 1) / perPage), lastPage);
+		const buttons: { btn: Phaser.GameObjects.Sprite, txt: Phaser.GameObjects.Text }[] = [];
+		for (let idx = 0; idx < perPage; idx++) {
+			const btn = this.add.sprite(-150 + (75 * (idx % xLimit)), -200 + (Math.floor(idx / xLimit) * 75), "frame").setInteractive().setOrigin(.5).setScale(.3);
+			const txt = this.add.text(btn.x, btn.y, "").setOrigin(.5).setFontSize(22);
+			btn.on("pointerdown", () => {
+				const level = page * perPage + idx + 1;
+				if (level <= Math.min(Constants.SaveLevel, Constants.MaxLevel)) this.StartGame(level);
+			});
+			buttons.push({ btn, txt });
 			this.levelSelect.add([btn, txt]);
-			xCount++;
 		}
+		const prevTxt = this.add.text(-110, 100, "<").setOrigin(.5).setFontSize(40).setFontStyle("Bold").setInteractive();
+		const nextTxt = this.add.text(110, 100, ">").setOrigin(.5).setFontSize(40).setFontStyle("Bold").setInteractive();
+		const pageTxt = this.add.text(0, 100, "").setOrigin(.5).setFontSize(22);
+		this.levelSelect.add([prevTxt, nextTxt, pageTxt]);
+		const showPage = (): void => {
+			buttons.forEach(({ btn, txt }, idx) => {
+				const level = page * perPage + idx + 1;
+				btn.setVisible(level <= Constants.MaxLevel).setTexture(level <= Constants.SaveLevel ? "frame" : "frame_unable");
+				txt.setVisible(level <= Constants.MaxLevel).setText("" + level);
+			});
+			prevTxt.setAlpha(page > 0 ? 1 : .3);
+			nextTxt.setAlpha(page < lastPage ? 1 : .3);
+			pageTxt.setText((page + 1) + " / " + (lastPage + 1));
+		};
+		prevTxt.on("pointerdown", () => { if (page > 0) { page--; showPage(); } });
+		nextTxt.on("pointerdown", () => { if (page < lastPage) { page++; showPage(); } });
+		showPage();
 
 		var timer = 200;
 		var newGameBtn = this.add.sprite(screenCenterX, screenCenterY, "button").setInteractive().setOrigin(.5).setScale(.3).

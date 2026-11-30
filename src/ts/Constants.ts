@@ -1,5 +1,5 @@
 export default abstract class Constants {
-    public static readonly MaxLevel: number = 20;
+    public static readonly MaxLevel: number = 132;
 
     public static Level: number;
     public static SaveLevel: number;

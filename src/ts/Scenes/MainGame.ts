@@ -19,6 +19,9 @@ export default class MainGame extends Phaser.Scene {
 	canControl: boolean;
 
 	moveCount: number;
+	moving: boolean;
+	queuedMove: Phaser.Math.Vector2;
+	moveKeys: { key: Phaser.Input.Keyboard.Key, v: Phaser.Math.Vector2 }[];
 
 	public create(): void {
 		Utilities.LogSceneMethodEntry("MainGame", "create");
@@ -51,10 +54,14 @@ export default class MainGame extends Phaser.Scene {
 
 		this.time.delayedCall(100, () => this.NextLevel(true));
 
-		this.input.keyboard.addKey('W').on('down', () => this.MovePlayer(new Phaser.Math.Vector2(0, -1)));
-		this.input.keyboard.addKey('S').on('down', () => this.MovePlayer(new Phaser.Math.Vector2(0, 1)));
-		this.input.keyboard.addKey('A').on('down', () => this.MovePlayer(new Phaser.Math.Vector2(-1, 0)));
-		this.input.keyboard.addKey('D').on('down', () => this.MovePlayer(new Phaser.Math.Vector2(1, 0)));
+		this.moving = false;
+		this.queuedMove = null;
+		this.moveKeys = [['W', 0, -1], ['S', 0, 1], ['A', -1, 0], ['D', 1, 0]].map(([k, x, y]) => {
+			const v = new Phaser.Math.Vector2(x as number, y as number);
+			const key = this.input.keyboard.addKey(k as string);
+			key.on('down', () => this.MovePlayer(v));
+			return { key, v };
+		});
 
 		this.input.keyboard.addKey('ESC').on('down', () => this.ShowGameMenu());
 
@@ -91,13 +98,37 @@ export default class MainGame extends Phaser.Scene {
 		if (this.gamePanel.active) return;
 		if (!this.canControl) return;
 		if (this.level == null) return;
+		if (this.moving) {
+			this.queuedMove = v; // buffer one press so fast input isn't dropped
+			return;
+		}
+		this.moving = true;
 		if (this.level.IsMoveable(v)) {
-			this.player.x += v.x * 64;
-			this.player.y += v.y * 64;
+			this.tweens.add({
+				targets: this.player, x: this.player.x + v.x * 64, y: this.player.y + v.y * 64,
+				duration: LevelContainer.MoveTime, ease: "Quad.easeOut", onComplete: () => this.MoveDone(true)
+			});
+			// squash along the move direction
+			this.tweens.add({ targets: this.player, scaleX: v.x ? .8 : 1, scaleY: v.y ? .8 : 1, duration: LevelContainer.MoveTime / 2, yoyo: true });
 
 			this.moveCount++;
 			this.levelPanel.SetMove(this.moveCount);
 		}
+		else {
+			// bump against the wall
+			this.tweens.add({
+				targets: this.player, x: this.player.x + v.x * 8, y: this.player.y + v.y * 8,
+				duration: 50, yoyo: true, ease: "Quad.easeOut", onComplete: () => this.MoveDone(false)
+			});
+		}
+	}
+
+	private MoveDone(moved: boolean): void {
+		this.moving = false;
+		// holding a key keeps walking, but not into a wall
+		const next = this.queuedMove ?? (moved ? this.moveKeys.find(m => m.key.isDown)?.v : null);
+		this.queuedMove = null;
+		if (next) this.MovePlayer(next);
 	}
 
 	private ShowGameMenu(): void {
@@ -132,7 +163,11 @@ export default class MainGame extends Phaser.Scene {
 		this.nextLevel = new LevelContainer(this, this.levelPanel, pos, addPos, this.curLevel);
 		this.nextLevel.SetPhysics(this.player);
 
-		this.player.setDepth(1);
+		this.tweens.killTweensOf(this.player);
+		this.moving = false;
+		this.queuedMove = null;
+		this.player.setDepth(1).setScale(0);
+		this.tweens.add({ targets: this.player, scale: .9, delay: 300, duration: 250, ease: "Back.easeOut" });
 		this.player.setPosition(pos + this.nextLevel.spawnObject.x, addPos + this.nextLevel.spawnObject.y);
 
 		var loadLevel =  parseInt(localStorage.getItem(Constants.LevelSaveKey));

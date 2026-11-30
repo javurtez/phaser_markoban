@@ -14,24 +14,25 @@
 	},
 	"homepage": "https://trebertgames.wordpress.com/",
 	"dependencies": {
-		"phaser": "^3.55.2"
+		"phaser": "^4.2.1"
 	},
 	"scripts": {
 		"build": "webpack --mode production",
 		"build-dev": "webpack --mode none",
 		"start:dev": "webpack serve --mode production",
-		"lint": "eslint . --ext .js,.jsx,.ts,.tsx || (exit 0)"
+		"lint": "eslint . || (exit 0)"
 	},
 	"devDependencies": {
-		"@typescript-eslint/eslint-plugin": "^4.28.4",
-		"@typescript-eslint/parser": "^4.28.4",
-		"clean-webpack-plugin": "^3.0.0",
-		"copy-webpack-plugin": "^6.4.1",
-		"eslint": "^7.31.0",
-		"ts-loader": "^8.3.0",
-		"typescript": "^4.3.5",
-		"webpack": "^5.45.1",
-		"webpack-cli": "^4.7.2",
-		"webpack-dev-server": "^3.11.2"
+		"@eslint/js": "^10.0.1",
+		"@typescript-eslint/eslint-plugin": "^8.72.1",
+		"@typescript-eslint/parser": "^8.72.1",
+		"clean-webpack-plugin": "^4.0.0",
+		"copy-webpack-plugin": "^14.0.0",
+		"eslint": "^10.14.0",
+		"ts-loader": "^9.6.2",
+		"typescript": "^6.0.3",
+		"webpack": "^5.112.2",
+		"webpack-cli": "^7.3.1",
+		"webpack-dev-server": "^6.1.0"
 	}
 }

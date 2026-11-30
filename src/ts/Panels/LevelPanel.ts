@@ -35,10 +35,16 @@ export default class LevelPanel extends Phaser.GameObjects.Container {
     public ShowNext(): void {
         this.nextBtn.setVisible(true).setActive(true);
         this.nextText.setVisible(true).setActive(true);
+        // pulse Next so the cleared level is obvious
+        this.scene.tweens.add({ targets: this.nextBtn, scale: .24, duration: 400, yoyo: true, repeat: -1, ease: "Sine.easeInOut" });
+        this.scene.tweens.add({ targets: this.nextText, scale: 1.2, duration: 400, yoyo: true, repeat: -1, ease: "Sine.easeInOut" });
     }
     public HideNext(): void {
         this.nextBtn.setVisible(false).setActive(false);
         this.nextText.setVisible(false).setActive(false);
+        this.scene.tweens.killTweensOf([this.nextBtn, this.nextText]);
+        this.nextBtn.setScale(.2);
+        this.nextText.setScale(1);
     }
 
     public SetMove(moveCount: number): void {

@@ -7,12 +7,15 @@ const block = "block";
 const key = "key";
 
 export default class LevelContainer extends Phaser.GameObjects.Container {
+    public static readonly MoveTime = 120;
     spawnObject: Phaser.GameObjects.Sprite;
     private areaArray: number[][];
     private crateArray: CrateObject[];
     private keyArray: Phaser.GameObjects.Sprite[];
     private keyCount: number = 0;
     private levelPanel: LevelPanel;
+    private gridX: number;
+    private gridY: number;
 
     public AllKeyOpen(): boolean {
         return this.keyArray.length == this.keyCount;
@@ -30,15 +33,19 @@ export default class LevelContainer extends Phaser.GameObjects.Container {
         var level = scene.cache.json.get('level_' + nlevel);
         // var startX = -x / 4;
         // var startY = -y + 64;
-        var startX = -57;
-        var startY = -164;
         var size = 64;
+        // center grids of any size where the original 8x8 levels sat
+        var grid = level[0].level as number[][];
+        var startX = 167 - (grid[0].length - 1) * size / 2;
+        var startY = 60 - (grid.length - 1) * size / 2;
+        this.gridX = startX;
+        this.gridY = startY;
         Object.keys(level).forEach(key => {
             for (var i = 0; i < Object.values(level[key]).length; i++) {
                 var levelArr = Object.values(level[key]);
                 for (var f = 0; f < (levelArr[i] as number[]).length; f++) {
                     for (var g = 0; g < (levelArr[i][f] as number[]).length; g++) {
-                        var block;
+                        var block = null; // var keeps the previous cell's sprite otherwise (5 = empty draws nothing)
                         if (levelArr[i][f][g] == 1) {
                             block = scene.add.sprite(startX + (g * size), startY + (f * size), "block").setOrigin(.5);
                         }
@@ -48,7 +55,6 @@ export default class LevelContainer extends Phaser.GameObjects.Container {
                         }
                         else if (levelArr[i][f][g] == 4 || levelArr[i][f][g] == 6 || levelArr[i][f][g] == 7) {
                             block = scene.add.sprite(startX + (g * size), startY + (f * size), "key").setOrigin(.5);
-                            scene.physics.add.existing(block);
                             this.keyArray.push(block);
                         }
 
@@ -58,7 +64,6 @@ export default class LevelContainer extends Phaser.GameObjects.Container {
 
                         if (levelArr[i][f][g] == 3 || levelArr[i][f][g] == 7) {
                             block = new CrateObject(scene, startX + (g * size), startY + (f * size), "crate").setScale(.6).setOrigin(.5);
-                            scene.physics.add.existing(block);
                             this.crateArray.push(block as CrateObject);
                             this.add(block);
                         }
@@ -75,17 +80,26 @@ export default class LevelContainer extends Phaser.GameObjects.Container {
             }
         });
 
+        // pop tiles in as a diagonal wave
+        this.list.forEach((child: Phaser.GameObjects.Sprite) => {
+            const scale = child.scale;
+            const wave = (child.x - startX + child.y - startY) / size;
+            child.setScale(0);
+            scene.tweens.add({ targets: child, scale: scale, delay: wave * 25, duration: 250, ease: "Back.easeOut" });
+        });
+
         scene.add.existing(this);
+    }
+
+    private CrateAt(row: number, col: number): CrateObject {
+        return this.crateArray.find(c => Math.round((c.x - this.gridX) / 64) == col && Math.round((c.y - this.gridY) / 64) == row);
     }
 
     public update(): void {
         this.crateArray.forEach(element => {
-            var elementBody = (element as Phaser.Types.Physics.Arcade.GameObjectWithBody).body;
-
             var wasTouching = element.hasCollide;
-            var touching = elementBody.embedded;
-
-            if (element.currentCollide == null || element.currentCollide.name != key) return;
+            // a crate counts once it rests exactly on a key (tweens end on whole cells)
+            var touching = this.keyArray.some(k => k.x === element.x && k.y === element.y);
 
             if (touching && !wasTouching) element.emit("overlapstart");
             else if (!touching && wasTouching) element.emit("overlapend");
@@ -93,24 +107,6 @@ export default class LevelContainer extends Phaser.GameObjects.Container {
     }
 
     public SetPhysics(player: Phaser.GameObjects.Sprite): void {
-        if (player.body == null) {
-            this.scene.physics.add.existing(player);
-        }
-        this.scene.physics.add.overlap(player, this.crateArray, (play, crate) => {
-            var crateSprite = (crate as Phaser.GameObjects.Sprite);
-            crateSprite.x += (this.dir.x * 64);
-            crateSprite.y += (this.dir.y * 64);
-            this.bringToTop(crateSprite);
-
-            crate.active = false;
-            
-            AudioManager.Instance.PlaySFXOneShot(this.scene, "push");
-
-            this.scene.time.delayedCall(100, () => {
-                crate.active = true;
-            });
-        });
-
         this.keyArray.forEach(element => {
             element.setName(key);
         });
@@ -119,6 +115,7 @@ export default class LevelContainer extends Phaser.GameObjects.Container {
                 on("overlapstart", () => {
                     element.setTexture("crate_open");
                     element.hasCollide = true;
+                    this.scene.tweens.add({ targets: element, scale: .75, duration: 90, yoyo: true, ease: "Quad.easeOut" });
                     this.keyCount++;
                     AudioManager.Instance.PlaySFXOneShot(this.scene, "crate_enter");
                     if (this.AllKeyOpen()) {
@@ -134,11 +131,6 @@ export default class LevelContainer extends Phaser.GameObjects.Container {
                     this.levelPanel.HideNext();
                 });
         });
-        this.scene.physics.add.overlap(this.keyArray, this.crateArray, (key, crate) => {
-            var crateObject = (crate as CrateObject);
-            if (crateObject.currentCollide != null) return;
-            crateObject.currentCollide = (key as Phaser.GameObjects.Sprite);
-        });
     }
 
     dir: Phaser.Math.Vector2;
@@ -152,8 +144,8 @@ export default class LevelContainer extends Phaser.GameObjects.Container {
         else {
             pos = this.areaArray[this.playerVectorPosition.x + (v.y * 2)][this.playerVectorPosition.y + (v.x * 2)];
         }
-        if (pos != 1) {
-            if (pos == 3) {
+        if (pos != 1 && pos != 5) {
+            if (pos == 3 || pos == 7) {
                 if (isPlayer) {
                     var isMove = this.IsMoveable(v, false);
                     if (isMove) {
@@ -162,6 +154,11 @@ export default class LevelContainer extends Phaser.GameObjects.Container {
 
                         this.areaArray[this.playerVectorPosition.x][this.playerVectorPosition.y] = 0;
                         this.areaArray[this.playerVectorPosition.x + v.y][this.playerVectorPosition.y + v.x] = 3;
+
+                        const crate = this.CrateAt(this.playerVectorPosition.x, this.playerVectorPosition.y);
+                        this.bringToTop(crate);
+                        this.scene.tweens.add({ targets: crate, x: crate.x + v.x * 64, y: crate.y + v.y * 64, duration: LevelContainer.MoveTime, ease: "Quad.easeOut" });
+                        AudioManager.Instance.PlaySFXOneShot(this.scene, "push");
                     }
                     return isMove;
                 }
